@@ -48,7 +48,7 @@ class Clients(unittest.TestCase):
         cls.server.server_close()
 
     def options(self, key="k", **more):
-        return {"cnpj_key": key, "cep_key": key, **self.urls, **more}
+        return {"key": key, **self.urls, **more}
 
     def need(self, name):
         if not HAS[name]:

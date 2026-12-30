@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "schemabr"
-version = "0.3.0"
+version = "0.4.0"
 description = "SDK oficial das APIs da Schema: CNPJ (Receita Federal) e CEP (com código IBGE e coordenadas)."
 readme = "README.md"
 license = "MIT"

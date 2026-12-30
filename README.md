@@ -10,7 +10,7 @@ pip install schemabr
 import os
 from schemabr import Schema, is_valid_cnpj
 
-schema = Schema(cnpj_key=os.environ["CNPJ_API_KEY"], cep_key=os.environ["CEPS_API_KEY"])
+schema = Schema(key=os.environ["SCHEMA_API_KEY"])
 
 is_valid_cnpj("12.ABC.345/01DE-35")  # True: só os dígitos verificadores, sem rede
 
@@ -37,7 +37,7 @@ O `Schema` é síncrono e não instala nada. Em código `asyncio` (FastAPI, aioh
 ```python
 from schemabr import AsyncSchema
 
-async with AsyncSchema(cnpj_key=os.environ["CNPJ_API_KEY"]) as schema:
+async with AsyncSchema(key=os.environ["SCHEMA_API_KEY"]) as schema:
     empresa = await schema.cnpj("33.000.167/0001-01")
 ```
 

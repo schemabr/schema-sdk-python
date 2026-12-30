@@ -14,7 +14,8 @@ CEP_URL = "https://ceps.schema.com.br"
 
 
 class SchemaError(Exception):
-    """An answer other than 200 or 404: 400 (bad input), 401 (the key), 5xx."""
+    """An answer other than 200 or 404: 400 (bad input), 401 (the key),
+    403 (the key can't use this API), 429 (out of credits or too fast), 5xx."""
 
     def __init__(self, status: int, message: str):
         super().__init__(message)
@@ -43,34 +44,32 @@ def _answer(status: int, body: bytes) -> Optional[Dict[str, Any]]:
 
 
 class _Base:
-    """What both clients share: the keys and the request each call makes."""
+    """What both clients share: the key and the request each call makes."""
 
     def __init__(
         self,
-        cnpj_key: Optional[str] = None,
-        cep_key: Optional[str] = None,
+        key: Optional[str] = None,
         timeout: float = 15.0,
         cnpj_url: str = CNPJ_URL,
         cep_url: str = CEP_URL,
         client: Any = None,
     ):
-        self.cnpj_key, self.cep_key, self.timeout = cnpj_key, cep_key, timeout
+        self.key, self.timeout = key, timeout
         self.cnpj_url, self.cep_url = cnpj_url.rstrip("/"), cep_url.rstrip("/")
         self._client = client
 
     def _cnpj_request(self, cnpj: str, suffix: str = "") -> Tuple[str, Dict[str, str]]:
         bare = quote(re.sub(r"[./\s-]", "", cnpj).upper())
-        return f"{self.cnpj_url}/v1/cnpj/{bare}{suffix}", self._headers(self.cnpj_key, "cnpj_key")
+        return f"{self.cnpj_url}/v1/cnpj/{bare}{suffix}", self._headers()
 
     def _cep_request(self, cep: str) -> Tuple[str, Dict[str, str]]:
         digits = quote(re.sub(r"\D", "", cep))
-        return f"{self.cep_url}/v1/cep/{digits}", self._headers(self.cep_key, "cep_key")
+        return f"{self.cep_url}/v1/cep/{digits}", self._headers()
 
-    @staticmethod
-    def _headers(key: Optional[str], name: str) -> Dict[str, str]:
-        if not key:
-            raise SchemaError(401, f"Schema: set {name}")
-        return {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+    def _headers(self) -> Dict[str, str]:
+        if not self.key:
+            raise SchemaError(401, "Schema: set key")
+        return {"Authorization": f"Bearer {self.key}", "Accept": "application/json"}
 
 
 class Schema(_Base):
@@ -115,7 +114,7 @@ class AsyncSchema(_Base):
 
         pip install "schemabr[httpx]"     # or "schemabr[aiohttp]"
 
-        async with AsyncSchema(cnpj_key="sk_cnpj_…") as schema:
+        async with AsyncSchema(key="sk_…") as schema:
             empresa = await schema.cnpj("33.000.167/0001-01")
 
     Keep one for the life of the app: it reuses connections. A client passed in
