@@ -8,45 +8,48 @@ pip install schemabr
 
 ```python
 import os
-from schemabr import Schema, is_valid_cnpj
+from schemabr import CNPJ, CEP, is_valid_cnpj
 
-schema = Schema(key=os.environ["SCHEMA_API_KEY"])
+cnpj = CNPJ(key=os.environ["SCHEMA_API_KEY"])
+cep = CEP(key=os.environ["SCHEMA_API_KEY"])
 
-is_valid_cnpj("12.ABC.345/01DE-35")  # True: só os dígitos verificadores, sem rede
-
-empresa = schema.cnpj("33.000.167/0001-01")  # None quando o CNPJ não existe
+empresa = cnpj.get("33.000.167/0001-01")  # None quando o CNPJ não existe
 print(empresa["razao_social"], empresa["ativa"])
 
-nome = schema.cnpj_nome("33000167000101")  # só os nomes, mais leve
+nome = cnpj.nome("33000167000101")  # só os nomes, mais leve
 
-cep = schema.cep("01001-000")
-print(cep["municipio"]["codigo_ibge"], cep["localizacao"])
+endereco = cep.get("01001-000")
+print(endereco["municipio"]["codigo_ibge"], endereco["localizacao"])
+
+is_valid_cnpj("12.ABC.345/01DE-35")  # True: só os dígitos verificadores, sem rede
 ```
+
+Cada API é uma classe: importe só as que usar. A mesma chave pode valer para todas, ou cada uma ter a sua.
 
 ## Async e a sua biblioteca HTTP
 
-O `Schema` é síncrono e não instala nada. Em código `asyncio` (FastAPI, aiohttp), use o `AsyncSchema`, com a biblioteca que o seu projeto já tem:
+`CNPJ` e `CEP` são síncronos e não instalam nada. Em código `asyncio` (FastAPI, aiohttp), use `AsyncCNPJ` e `AsyncCEP`, com a biblioteca que o seu projeto já tem:
 
 | Instale | Para usar |
 |---|---|
-| `pip install schemabr` | `Schema`, só com a biblioteca padrão |
-| `pip install "schemabr[requests]"` | `Schema(client=requests.Session())` |
-| `pip install "schemabr[httpx]"` | `AsyncSchema()`, ou `Schema(client=httpx.Client())` |
-| `pip install "schemabr[aiohttp]"` | `AsyncSchema()` |
+| `pip install schemabr` | `CNPJ`, só com a biblioteca padrão |
+| `pip install "schemabr[requests]"` | `CNPJ(client=requests.Session())` |
+| `pip install "schemabr[httpx]"` | `AsyncCNPJ()`, ou `CNPJ(client=httpx.Client())` |
+| `pip install "schemabr[aiohttp]"` | `AsyncCNPJ()` |
 
 ```python
-from schemabr import AsyncSchema
+from schemabr import AsyncCNPJ
 
-async with AsyncSchema(key=os.environ["SCHEMA_API_KEY"]) as schema:
-    empresa = await schema.cnpj("33.000.167/0001-01")
+async with AsyncCNPJ(key=os.environ["SCHEMA_API_KEY"]) as cnpj:
+    empresa = await cnpj.get("33.000.167/0001-01")
 ```
 
-Num servidor, crie um só e feche com `await schema.aclose()` ao desligar: ele reaproveita as conexões. Com as duas instaladas, ele usa o httpx. Para usar um cliente que já existe, passe `client=` (`httpx.AsyncClient` ou `aiohttp.ClientSession`); nesse caso, quem fecha é você.
+Num servidor, crie um só e feche com `await cnpj.aclose()` ao desligar: ele reaproveita as conexões. Com as duas instaladas, ele usa o httpx. Para usar um cliente que já existe, passe `client=` (`httpx.AsyncClient` ou `aiohttp.ClientSession`); nesse caso, quem fecha é você.
 
 ## Referência
 
-- `cnpj`, `cnpj_nome`, `cep`: o recurso (um `dict`), ou `None` quando não existe (404).
-- Outros erros (chave inválida, formato errado) levantam `SchemaError`, com `status`.
+- `CNPJ`: `get(cnpj)` e `nome(cnpj)`. `CEP`: `get(cep)`. Devolvem o recurso (um `dict`), ou `None` quando não existe (404).
+- Outros erros (chave inválida ou sem acesso à API, créditos esgotados, formato errado) levantam `SchemaError`, com `status`.
 - `is_valid_cnpj`, `clean_cnpj`, `mask_cnpj`: CNPJ numérico e alfanumérico, sem rede.
 
 Crie as suas chaves grátis em [schema.com.br/entrar](https://schema.com.br/entrar). Documentação: [schema.com.br/docs](https://schema.com.br/docs/inicio).

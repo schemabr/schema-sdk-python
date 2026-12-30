@@ -9,7 +9,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-from schemabr import AsyncSchema, Schema, SchemaError
+from schemabr import CEP, CNPJ, AsyncCEP, AsyncCNPJ, SchemaError
 
 HAS = {name: importlib.util.find_spec(name) is not None for name in ("requests", "httpx", "aiohttp")}
 
@@ -39,8 +39,7 @@ class Clients(unittest.TestCase):
     def setUpClass(cls):
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Api)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
-        url = f"http://127.0.0.1:{cls.server.server_port}"
-        cls.urls = {"cnpj_url": url, "cep_url": url}
+        cls.url = f"http://127.0.0.1:{cls.server.server_port}"
 
     @classmethod
     def tearDownClass(cls):
@@ -48,38 +47,38 @@ class Clients(unittest.TestCase):
         cls.server.server_close()
 
     def options(self, key="k", **more):
-        return {"key": key, **self.urls, **more}
+        return {"key": key, "base_url": self.url, **more}
 
     def need(self, name):
         if not HAS[name]:
             self.skipTest(f"{name} is not installed")
 
     def check(self, **more):
-        s = Schema(**self.options(**more))
-        self.assertEqual(s.cnpj("33.000.167/0001-01"), {"razao_social": "Petróleo"})
-        self.assertEqual(s.cnpj_nome("33000167000101"), {"nome_fantasia": "Petrobras"})
-        self.assertEqual(s.cep("01001-000"), {"uf": "SP"})
-        self.assertIsNone(s.cep("99999999"))
+        cnpj, cep = CNPJ(**self.options(**more)), CEP(**self.options(**more))
+        self.assertEqual(cnpj.get("33.000.167/0001-01"), {"razao_social": "Petróleo"})
+        self.assertEqual(cnpj.nome("33000167000101"), {"nome_fantasia": "Petrobras"})
+        self.assertEqual(cep.get("01001-000"), {"uf": "SP"})
+        self.assertIsNone(cep.get("99999999"))
         with self.assertRaises(SchemaError) as e:
-            s.cep("50000000")
+            cep.get("50000000")
         self.assertEqual((e.exception.status, str(e.exception)), (500, "HTTP 500"))
         with self.assertRaises(SchemaError) as e:
-            Schema(**self.options("bad", **more)).cep("01001000")
+            CEP(**self.options("bad", **more)).get("01001000")
         self.assertEqual((e.exception.status, str(e.exception)), (401, "invalid or revoked key"))
 
     async def check_async(self, **more):
-        async with AsyncSchema(**self.options(**more)) as s:
+        async with AsyncCNPJ(**self.options(**more)) as cnpj, AsyncCEP(**self.options(**more)) as cep:
             got = await asyncio.gather(
-                s.cnpj("33.000.167/0001-01"), s.cnpj_nome("33000167000101"), s.cep("01001-000")
+                cnpj.get("33.000.167/0001-01"), cnpj.nome("33000167000101"), cep.get("01001-000")
             )
             self.assertEqual([list(g) for g in got], [["razao_social"], ["nome_fantasia"], ["uf"]])
-            self.assertIsNone(await s.cep("99999999"))
+            self.assertIsNone(await cep.get("99999999"))
             with self.assertRaises(SchemaError) as e:
-                await s.cep("50000000")
+                await cep.get("50000000")
             self.assertEqual(e.exception.status, 500)
-        async with AsyncSchema(**self.options("bad", **more)) as s:
+        async with AsyncCNPJ(**self.options("bad", **more)) as cnpj:
             with self.assertRaises(SchemaError) as e:
-                await s.cnpj("33000167000101")
+                await cnpj.get("33000167000101")
             self.assertEqual(e.exception.status, 401)
 
     def test_standard_library(self):
@@ -128,22 +127,22 @@ class Clients(unittest.TestCase):
         async def run():
             with mock.patch.dict("sys.modules", httpx=None, aiohttp=None):
                 with self.assertRaisesRegex(ImportError, r"schemabr\[httpx\]"):
-                    await AsyncSchema(**self.options()).cep("01001000")
+                    await AsyncCEP(**self.options()).get("01001000")
 
         asyncio.run(run())
 
     def test_wrong_client(self):
         with self.assertRaises(TypeError):
-            Schema(client=object())
+            CNPJ(client=object())
         with self.assertRaises(TypeError):
-            AsyncSchema(client=object())
+            AsyncCNPJ(client=object())
         if HAS["httpx"]:
             import httpx
 
             with self.assertRaises(TypeError):
-                Schema(client=httpx.AsyncClient())
+                CNPJ(client=httpx.AsyncClient())
             with httpx.Client() as client, self.assertRaises(TypeError):
-                AsyncSchema(client=client)
+                AsyncCNPJ(client=client)
 
     def test_every_extra_is_there(self):
         if os.environ.get("SCHEMABR_ALL_EXTRAS"):

@@ -4,7 +4,7 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from schemabr import Schema, SchemaError, clean_cnpj, is_valid_cnpj, mask_cnpj
+from schemabr import CEP, CNPJ, SchemaError, clean_cnpj, is_valid_cnpj, mask_cnpj
 
 
 class Cnpj(unittest.TestCase):
@@ -32,7 +32,7 @@ def http_error(code, body):
 class Client(unittest.TestCase):
     def test_cnpj(self):
         with mock.patch("urllib.request.urlopen", return_value=Response(b'{"cnpj": "33000167000101"}')) as m:
-            r = Schema(key="sk_x").cnpj("33.000.167/0001-01")
+            r = CNPJ(key="sk_x").get("33.000.167/0001-01")
         self.assertEqual(r["cnpj"], "33000167000101")
         req = m.call_args[0][0]
         self.assertEqual(req.full_url, "https://cnpj.schema.com.br/v1/cnpj/33000167000101")
@@ -40,13 +40,13 @@ class Client(unittest.TestCase):
 
     def test_not_found_and_errors(self):
         with mock.patch("urllib.request.urlopen", side_effect=http_error(404, {"error": "cep not found"})):
-            self.assertIsNone(Schema(key="k").cep("01001-000"))
+            self.assertIsNone(CEP(key="k").get("01001-000"))
         with mock.patch("urllib.request.urlopen", side_effect=http_error(401, {"error": "invalid or revoked key"})):
             with self.assertRaises(SchemaError) as e:
-                Schema(key="k").cnpj_nome("33000167000101")
+                CNPJ(key="k").nome("33000167000101")
             self.assertEqual(e.exception.status, 401)
         with self.assertRaises(SchemaError):
-            Schema().cep("01001000")
+            CEP().get("01001000")
 
 
 if __name__ == "__main__":

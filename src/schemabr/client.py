@@ -1,16 +1,13 @@
-"""The Schema APIs over HTTPS. Secret keys: use this on a server."""
+"""What every API's class shares: the key, the HTTP library and the call."""
 
 from __future__ import annotations
 
 import json
-import re
 import urllib.error
 import urllib.request
-from typing import Any, Dict, Optional, Tuple
-from urllib.parse import quote
+from typing import Any, Dict, Optional, TypeVar
 
-CNPJ_URL = "https://cnpj.schema.com.br"
-CEP_URL = "https://ceps.schema.com.br"
+Self = TypeVar("Self", bound="AsyncClient")
 
 
 class SchemaError(Exception):
@@ -44,27 +41,18 @@ def _answer(status: int, body: bytes) -> Optional[Dict[str, Any]]:
 
 
 class _Base:
-    """What both clients share: the key and the request each call makes."""
+    url = ""  # the API's address, set by its class
 
     def __init__(
         self,
         key: Optional[str] = None,
         timeout: float = 15.0,
-        cnpj_url: str = CNPJ_URL,
-        cep_url: str = CEP_URL,
+        base_url: Optional[str] = None,
         client: Any = None,
     ):
         self.key, self.timeout = key, timeout
-        self.cnpj_url, self.cep_url = cnpj_url.rstrip("/"), cep_url.rstrip("/")
+        self.base_url = (base_url or self.url).rstrip("/")
         self._client = client
-
-    def _cnpj_request(self, cnpj: str, suffix: str = "") -> Tuple[str, Dict[str, str]]:
-        bare = quote(re.sub(r"[./\s-]", "", cnpj).upper())
-        return f"{self.cnpj_url}/v1/cnpj/{bare}{suffix}", self._headers()
-
-    def _cep_request(self, cep: str) -> Tuple[str, Dict[str, str]]:
-        digits = quote(re.sub(r"\D", "", cep))
-        return f"{self.cep_url}/v1/cep/{digits}", self._headers()
 
     def _headers(self) -> Dict[str, str]:
         if not self.key:
@@ -72,30 +60,19 @@ class _Base:
         return {"Authorization": f"Bearer {self.key}", "Accept": "application/json"}
 
 
-class Schema(_Base):
+class Client(_Base):
     """The blocking client. It needs nothing installed; to share an app's connections, pass
-    client=requests.Session() or client=httpx.Client(). In async code use AsyncSchema."""
+    client=requests.Session() or client=httpx.Client(). In async code use the Async classes."""
 
     def __init__(self, *args: Any, **kwargs: Any):
         super().__init__(*args, **kwargs)
         if self._client is not None:
             library = _library(self._client)
             if library not in ("requests", "httpx") or hasattr(self._client, "aclose"):
-                raise TypeError("client: a requests.Session or an httpx.Client (async: AsyncSchema)")
+                raise TypeError("client: a requests.Session or an httpx.Client (async: the Async classes)")
 
-    def cnpj(self, cnpj: str) -> Optional[Dict[str, Any]]:
-        """An establishment's record, or None when the CNPJ is not in the Receita's data."""
-        return self._get(*self._cnpj_request(cnpj))
-
-    def cnpj_nome(self, cnpj: str) -> Optional[Dict[str, Any]]:
-        """Only the company's names: lighter, to check whose a CNPJ is."""
-        return self._get(*self._cnpj_request(cnpj, "/nome"))
-
-    def cep(self, cep: str) -> Optional[Dict[str, Any]]:
-        """A CEP's address, with the town's IBGE code and a point; None when there is none."""
-        return self._get(*self._cep_request(cep))
-
-    def _get(self, url: str, headers: Dict[str, str]) -> Optional[Dict[str, Any]]:
+    def _request(self, path: str) -> Optional[Dict[str, Any]]:
+        url, headers = self.base_url + path, self._headers()
         if self._client is not None:
             res = self._client.get(url, headers=headers, timeout=self.timeout)
             return _answer(res.status_code, res.content)
@@ -109,13 +86,13 @@ class Schema(_Base):
         return _answer(status, body)
 
 
-class AsyncSchema(_Base):
+class AsyncClient(_Base):
     """The client for asyncio (FastAPI, aiohttp…), over httpx or aiohttp:
 
         pip install "schemabr[httpx]"     # or "schemabr[aiohttp]"
 
-        async with AsyncSchema(key="sk_…") as schema:
-            empresa = await schema.cnpj("33.000.167/0001-01")
+        async with AsyncCNPJ(key="sk_…") as cnpj:
+            empresa = await cnpj.get("33.000.167/0001-01")
 
     Keep one for the life of the app: it reuses connections. A client passed in
     (httpx.AsyncClient or aiohttp.ClientSession) stays the caller's to close.
@@ -131,18 +108,6 @@ class AsyncSchema(_Base):
             ):
                 raise TypeError("client: an httpx.AsyncClient or an aiohttp.ClientSession")
 
-    async def cnpj(self, cnpj: str) -> Optional[Dict[str, Any]]:
-        """An establishment's record, or None when the CNPJ is not in the Receita's data."""
-        return await self._get(*self._cnpj_request(cnpj))
-
-    async def cnpj_nome(self, cnpj: str) -> Optional[Dict[str, Any]]:
-        """Only the company's names: lighter, to check whose a CNPJ is."""
-        return await self._get(*self._cnpj_request(cnpj, "/nome"))
-
-    async def cep(self, cep: str) -> Optional[Dict[str, Any]]:
-        """A CEP's address, with the town's IBGE code and a point; None when there is none."""
-        return await self._get(*self._cep_request(cep))
-
     async def aclose(self) -> None:
         """Closes the connections, unless the client came from outside."""
         client = self._client
@@ -150,13 +115,14 @@ class AsyncSchema(_Base):
             self._client = None
             await (client.aclose() if _library(client) == "httpx" else client.close())
 
-    async def __aenter__(self) -> "AsyncSchema":
+    async def __aenter__(self: Self) -> Self:
         return self
 
     async def __aexit__(self, *exc: Any) -> None:
         await self.aclose()
 
-    async def _get(self, url: str, headers: Dict[str, str]) -> Optional[Dict[str, Any]]:
+    async def _request(self, path: str) -> Optional[Dict[str, Any]]:
+        url, headers = self.base_url + path, self._headers()
         # Made on the first call: aiohttp wants its session created inside the running loop.
         if self._client is None:
             self._client = _new_async_client()
@@ -183,5 +149,5 @@ def _new_async_client() -> Any:
         return aiohttp.ClientSession()
     except ImportError:
         raise ImportError(
-            'AsyncSchema needs httpx or aiohttp: pip install "schemabr[httpx]" or "schemabr[aiohttp]"'
+            'The Async classes need httpx or aiohttp: pip install "schemabr[httpx]" or "schemabr[aiohttp]"'
         ) from None
