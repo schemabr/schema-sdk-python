@@ -1,4 +1,4 @@
-"""The Apizen APIs over HTTPS. Secret keys: use this on a server."""
+"""The Schema APIs over HTTPS. Secret keys: use this on a server."""
 
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ import urllib.request
 from typing import Any, Dict, Optional
 from urllib.parse import quote
 
-CNPJ_URL = "https://cnpj.apizen.com.br"
-CEP_URL = "https://ceps.apizen.com.br"
+CNPJ_URL = "https://cnpj.schema.com.br"
+CEP_URL = "https://ceps.schema.com.br"
 
 
-class ApizenError(Exception):
+class SchemaError(Exception):
     """An answer other than 200 or 404: 400 (bad input), 401 (the key), 5xx."""
 
     def __init__(self, status: int, message: str):
@@ -21,7 +21,7 @@ class ApizenError(Exception):
         self.status = status
 
 
-class Apizen:
+class Schema:
     def __init__(
         self,
         cnpj_key: Optional[str] = None,
@@ -52,7 +52,7 @@ class Apizen:
 
     def _get(self, base: str, key: Optional[str], name: str, path: str) -> Optional[Dict[str, Any]]:
         if not key:
-            raise ApizenError(401, f"Apizen: set {name}")
+            raise SchemaError(401, f"Schema: set {name}")
         req = urllib.request.Request(
             base + path, headers={"Authorization": f"Bearer {key}", "Accept": "application/json"}
         )
@@ -66,4 +66,4 @@ class Apizen:
                 message = json.loads(e.read().decode("utf-8")).get("error", f"HTTP {e.code}")
             except (ValueError, AttributeError):
                 message = f"HTTP {e.code}"
-            raise ApizenError(e.code, message) from None
+            raise SchemaError(e.code, message) from None

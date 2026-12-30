@@ -1,4 +1,4 @@
-# apizen-sdk-python
+# schema-sdk-python
 
 ## Commits and comments
 

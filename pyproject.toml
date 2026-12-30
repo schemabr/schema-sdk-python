@@ -3,9 +3,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "apizen-sdk"
-version = "0.1.1"
-description = "SDK oficial das APIs da Apizen: CNPJ (Receita Federal) e CEP (com código IBGE e coordenadas)."
+name = "schemabr"
+version = "0.2.0"
+description = "SDK oficial das APIs da Schema: CNPJ (Receita Federal) e CEP (com código IBGE e coordenadas)."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
@@ -17,9 +17,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://apizen.com.br/docs/sdks"
-Source = "https://github.com/apizenco/apizen-sdk-python"
+Homepage = "https://schema.com.br/docs/sdks"
+Source = "https://github.com/schemabr/schema-sdk-python"
 
-# Installed as apizen-sdk, imported as apizen.
 [tool.hatch.build.targets.wheel]
-packages = ["src/apizen"]
+packages = ["src/schemabr"]
